@@ -435,6 +435,31 @@ class TestListDirTool:
         assert "not found" in not_found
         assert await tool.execute() == "Error listing directory: Unknown path"
 
+    @pytest.mark.asyncio
+    async def test_list_dir_keeps_files_named_like_ignored_dirs(self, tool, tmp_path):
+        (tmp_path / "build").write_text("binary", encoding="utf-8")
+        (tmp_path / "dist").write_text("artifact", encoding="utf-8")
+        nested = tmp_path / "nested"
+        nested.mkdir()
+        (nested / "build").write_text("nested build file", encoding="utf-8")
+        (nested / "keep.txt").write_text("ok", encoding="utf-8")
+
+        ignored_dir = tmp_path / "node_modules"
+        ignored_dir.mkdir()
+        (ignored_dir / "pkg.js").write_text("module.exports = {}", encoding="utf-8")
+
+        flat = await tool.execute(path=str(tmp_path), recursive=False)
+        assert set(flat.splitlines()) == {"📄 build", "📄 dist", "📁 nested"}
+
+        recursive = await tool.execute(path=str(tmp_path), recursive=True)
+        assert set(recursive.replace("\\", "/").splitlines()) == {
+            "build",
+            "dist",
+            "nested/",
+            "nested/build",
+            "nested/keep.txt",
+        }
+
 
 class TestWorkspaceRestriction:
 
