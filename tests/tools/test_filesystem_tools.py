@@ -435,6 +435,39 @@ class TestListDirTool:
         assert "not found" in not_found
         assert await tool.execute() == "Error listing directory: Unknown path"
 
+    @pytest.mark.asyncio
+    async def test_list_dir_ignores_ignored_dirs_only_not_regular_files(self, tmp_path):
+        for name in ("build", "dist"):
+            case_dir = tmp_path / f"file_{name}"
+            case_dir.mkdir()
+            (case_dir / name).write_text("content", encoding="utf-8")
+            nested = case_dir / "nested"
+            nested.mkdir()
+            (nested / name).write_text("nested", encoding="utf-8")
+
+            tool = ListDirTool(workspace=case_dir)
+            flat = await tool.execute(path=str(case_dir), recursive=False)
+            assert name in flat
+
+            rec = await tool.execute(path=str(case_dir), recursive=True)
+            assert set(rec.replace("\\", "/").splitlines()) == {
+                name, "nested/", f"nested/{name}",
+            }
+
+            dir_case = tmp_path / f"dir_{name}"
+            dir_case.mkdir()
+            ignored_dir = dir_case / name
+            ignored_dir.mkdir()
+            (ignored_dir / "artifact.txt").write_text("skip", encoding="utf-8")
+            (dir_case / "keep.txt").write_text("ok", encoding="utf-8")
+
+            dir_tool = ListDirTool(workspace=dir_case)
+            flat_dir = await dir_tool.execute(path=str(dir_case), recursive=False)
+            assert "keep.txt" in flat_dir and name not in flat_dir
+
+            rec_dir = await dir_tool.execute(path=str(dir_case), recursive=True)
+            assert rec_dir.splitlines() == ["keep.txt"]
+
 
 class TestWorkspaceRestriction:
 
